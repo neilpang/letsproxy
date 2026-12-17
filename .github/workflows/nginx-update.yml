@@ -1,0 +1,98 @@
+name: nginx update
+
+# Daily check for a newer nginx release. When there is one and the official
+# nginx:<version> and nginx:<version>-alpine images already have every
+# platform dockerhub.yml builds, bump NGINX_VERSION in Dockerfile and
+# Dockerfile.alpine, push the commit and start dockerhub.yml.
+# A push made with GITHUB_TOKEN does not start other workflows (only
+# workflow_dispatch and repository_dispatch do), so dockerhub.yml is
+# started explicitly with "gh workflow run".
+
+on:
+  schedule:
+    - cron: '23 2 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: nginx-update
+
+jobs:
+  nginx-update:
+    runs-on: ubuntu-latest
+    steps:
+
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Bump NGINX_VERSION to the newest nginx release
+        id: bump
+        run: |
+          for f in Dockerfile Dockerfile.alpine; do
+            if [ "$(grep -c '^ARG NGINX_VERSION=' "$f")" != 1 ]; then
+              echo "::error::$f must have exactly one ARG NGINX_VERSION line"
+              exit 1
+            fi
+          done
+          # Dockerfile has CRLF line ends, Dockerfile.alpine LF.
+          current=$(sed -n 's/^ARG NGINX_VERSION=//p' Dockerfile | sed 's/\r$//')
+          current_alpine=$(sed -n 's/^ARG NGINX_VERSION=//p' Dockerfile.alpine | sed 's/\r$//')
+          refs=$(git ls-remote --tags --refs https://github.com/nginx/nginx 'refs/tags/release-*')
+          latest=$(printf '%s\n' "$refs" \
+            | sed -nE 's#^[0-9a-f]+\trefs/tags/release-([0-9]+\.[0-9]+\.[0-9]+)$#\1#p' \
+            | sort -V | tail -n 1)
+          echo "current: $current, newest release: $latest"
+          if [ "$current" != "$current_alpine" ]; then
+            echo "::error::NGINX_VERSION differs: '$current' in Dockerfile, '$current_alpine' in Dockerfile.alpine"
+            exit 1
+          fi
+          for v in "$current" "$latest"; do
+            if ! [[ $v =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+              echo "::error::unexpected nginx version '$v'"
+              exit 1
+            fi
+          done
+          if [ "$(printf '%s\n%s\n' "$current" "$latest" | sort -V | tail -n 1)" = "$current" ]; then
+            echo "nginx $current is the newest release, nothing to do"
+            exit 0
+          fi
+          for tag in "$latest" "$latest-alpine"; do
+            resp=$(curl -sS --retry 3 -w '\n%{http_code}' "https://hub.docker.com/v2/repositories/library/nginx/tags/$tag")
+            code=${resp##*$'\n'}
+            if [ "$code" = 404 ]; then
+              echo "::warning::nginx $latest is out, but there is no nginx:$tag image yet; trying again tomorrow"
+              exit 0
+            fi
+            if [ "$code" != 200 ]; then
+              echo "::error::Docker Hub answered HTTP $code for nginx:$tag"
+              exit 1
+            fi
+            # Keep this list in step with "platforms:" in dockerhub.yml.
+            missing=$(printf '%s' "${resp%$'\n'*}" | jq -er '
+              [.images[]? | select(.os == "linux")
+               | .architecture + "/" + (.variant // "") | sub("^arm64/v8$"; "arm64/")] as $have
+              | ["amd64/", "arm64/", "arm/v7", "s390x/"] - $have | map(rtrimstr("/")) | join(" ")')
+            if [ -n "$missing" ]; then
+              echo "::warning::nginx $latest is out, but nginx:$tag has no linux image for: $missing; trying again tomorrow"
+              exit 0
+            fi
+          done
+          sed -i "s/^ARG NGINX_VERSION=[0-9.]*/ARG NGINX_VERSION=$latest/" Dockerfile Dockerfile.alpine
+          echo "version=$latest" >> "$GITHUB_OUTPUT"
+
+      - name: Commit, push and start the image build
+        if: steps.bump.outputs.version != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.bump.outputs.version }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Build on nginx $VERSION" \
+            -m "Automatic NGINX_VERSION bump by .github/workflows/nginx-update.yml." \
+            Dockerfile Dockerfile.alpine
+          git push origin "HEAD:$GITHUB_REF_NAME"
+          gh workflow run dockerhub.yml --ref "$GITHUB_REF_NAME"

@@ -1,10 +1,10 @@
 # syntax=docker/dockerfile:1
 
-# nginx version of the final image.
-# nginx 1.31.11 / 1.30.9 fix CVE-2026-137663, CVE-2026-141128,
-# CVE-2026-141132, CVE-2026-141133, CVE-2026-141135 and CVE-2026-141138,
-# on top of CVE-2026-123007 / CVE-2026-123633 (HTTP/2, and HTTP/2 is always
-# on in nginx.tmpl) and the other CVEs fixed in nginx 1.31.9 / 1.30.7.
+# nginx version of the final image. .github/workflows/nginx-update.yml
+# bumps it to every new nginx release. Past security bumps: 1.31.9
+# (CVE-2026-123007 / CVE-2026-123633 in HTTP/2, which is always on in
+# nginx.tmpl, among others) and 1.31.11 (CVE-2026-137663, CVE-2026-141128,
+# CVE-2026-141132, CVE-2026-141133, CVE-2026-141135, CVE-2026-141138).
 # The image is built on the official nginx image and only the nginx-proxy
 # parts are copied over, the same way upstream's Dockerfile.alpine assembles
 # its own image, so a fixed nginx can be picked up here before

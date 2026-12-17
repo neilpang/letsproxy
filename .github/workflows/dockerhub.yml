@@ -4,6 +4,8 @@ on:
   push:
     branches:
       - '**'
+  # Started by nginx-update.yml after it pushes an nginx bump.
+  workflow_dispatch:
 
 jobs:
   multiarch-build-debian:
@@ -14,7 +16,7 @@ jobs:
     steps:
 
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
@@ -53,6 +55,7 @@ jobs:
         uses: docker/build-push-action@v7
         with:
           file: Dockerfile
+          # nginx-update.yml checks the nginx images for these platforms.
           platforms: linux/amd64,linux/arm64,linux/arm/v7,linux/s390x
           push: true
           tags: ${{ steps.docker_meta_debian.outputs.tags }}
@@ -69,7 +72,7 @@ jobs:
     steps:
 
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
@@ -109,6 +112,7 @@ jobs:
         uses: docker/build-push-action@v7
         with:
           file: Dockerfile.alpine
+          # nginx-update.yml checks the nginx images for these platforms.
           platforms: linux/amd64,linux/arm64,linux/arm/v7,linux/s390x
           push: true
           tags: ${{ steps.docker_meta_alpine.outputs.tags }}
