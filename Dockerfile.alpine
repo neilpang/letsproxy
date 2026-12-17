@@ -1,15 +1,17 @@
 # syntax=docker/dockerfile:1
 
 # nginx version of the final image.
-# nginxproxy/nginx-proxy:alpine still ships nginx 1.31.6, which is vulnerable
-# to CVE-2026-123007 / CVE-2026-123633 (HTTP/2, and HTTP/2 is always on in
-# nginx.tmpl) among others; the fixes are in nginx 1.31.9 / 1.30.7.
-# So the image is built on the official nginx image and only the nginx-proxy
+# nginx 1.31.11 / 1.30.9 fix CVE-2026-137663, CVE-2026-141128,
+# CVE-2026-141132, CVE-2026-141133, CVE-2026-141135 and CVE-2026-141138,
+# on top of CVE-2026-123007 / CVE-2026-123633 (HTTP/2, and HTTP/2 is always
+# on in nginx.tmpl) and the other CVEs fixed in nginx 1.31.9 / 1.30.7.
+# The image is built on the official nginx image and only the nginx-proxy
 # parts are copied over, the same way upstream's Dockerfile.alpine assembles
-# its own image. Once upstream ships a fixed nginx
-# (nginx-proxy/nginx-proxy#2792) this can go back to a plain
+# its own image, so a fixed nginx can be picked up here before
+# nginxproxy/nginx-proxy:alpine ships it. While :alpine ships the same or a
+# newer nginx, this can also go back to a plain
 # "FROM nginxproxy/nginx-proxy:alpine".
-ARG NGINX_VERSION=1.31.9
+ARG NGINX_VERSION=1.31.11
 
 FROM nginxproxy/nginx-proxy:alpine AS nginx-proxy
 
